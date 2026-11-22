@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- un MFD stilizzato: cornice, schermo verde, quattro tasti per lato -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#3A4650" android:pathData="M30,30h48v48h-48z" />
+    <path android:fillColor="#0B1A12" android:pathData="M38,38h32v32h-32z" />
+    <path android:strokeColor="#5BE38A" android:strokeWidth="2" android:fillColor="#00000000"
+        android:pathData="M54,44 A10,10 0 1,1 53.9,44 Z" />
+    <path android:fillColor="#8FA3B3"
+        android:pathData="M41,32h5v4h-5z M51,32h5v4h-5z M61,32h5v4h-5z M41,72h5v4h-5z M51,72h5v4h-5z M61,72h5v4h-5z M32,41h4v5h-4z M32,51h4v5h-4z M32,61h4v5h-4z M72,41h4v5h-4z M72,51h4v5h-4z M72,61h4v5h-4z" />
+</vector>
