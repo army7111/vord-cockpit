@@ -79,6 +79,10 @@ class Collegamento(
                     val s = Socket()
                     s.tcpNoDelay = true
                     s.connect(InetSocketAddress(ip, abb.porta), 2000)
+                    // il video arriva sempre (60 fotogrammi al secondo): 3 secondi di silenzio = collegamento morto
+                    // (dopo un intoppo del Wi-Fi la chiusura dall'altra parte può non arrivare mai)
+                    s.soTimeout = 3000
+                    s.keepAlive = true
                     sock = s
                     collegato = true
                     stato("Collegato a ${abb.nome.ifEmpty { ip }}")
@@ -92,8 +96,8 @@ class Collegamento(
                 if (collegato) break
             }
             if (attivo) {
-                if (collegato) stato("Collegamento perso, riprovo…")
-                Thread.sleep(1000)
+                if (collegato) stato("Ricollego…")
+                Thread.sleep(if (collegato) 300 else 1000)
             }
         }
     }

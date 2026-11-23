@@ -25,7 +25,7 @@ const (
 
 var nomiCodificatori = map[codificatore]string{codNVENC: "h264_nvenc", codAMF: "h264_amf", codQSV: "h264_qsv", codX264: "libx264"}
 
-const bitrateVideo = "12M"
+const bitrateVideo = "6M" // basta per gli MFD (quasi fermi) e regge meglio il Wi-Fi
 
 // argomentiFfmpeg: adattatore e uscita DXGI del monitor virtuale, rettangolo da catturare, fotogrammi al secondo
 func argomentiFfmpeg(c codificatore, adattatore, uscita, x, y, w, h, fps int) []string {
@@ -37,10 +37,10 @@ func argomentiFfmpeg(c codificatore, adattatore, uscita, x, y, w, h, fps int) []
 	case codX264:
 		grab += ",hwdownload,format=bgra,format=yuv420p"
 	}
-	a := []string{"-hide_banner", "-loglevel", "warning", "-nostdin",
+	a := []string{"-hide_banner", "-loglevel", "warning",
 		"-init_hw_device", fmt.Sprintf("d3d11va=vord:%d", adattatore), "-filter_hw_device", "vord",
 		"-filter_complex", grab + "[v]", "-map", "[v]", "-c:v", nomiCodificatori[c]}
-	gop := fmt.Sprint(fps * 2) // un fotogramma intero ogni 2 secondi: chi si collega vede subito
+	gop := fmt.Sprint(fps) // un fotogramma intero al secondo: dopo un intoppo di rete si riparte subito
 	switch c {
 	case codNVENC:
 		a = append(a, "-preset", "p1", "-tune", "ull", "-zerolatency", "1", "-rc", "cbr", "-b:v", bitrateVideo,
@@ -79,10 +79,16 @@ func lastLines(s string, n int) string {
 	return strings.Join(r, " | ")
 }
 
-// avviaVideo: ffmpeg finché ctx è vivo; ogni pezzo di uscita va a dati
+// avviaVideo: ffmpeg finché ctx è vivo; ogni pezzo di uscita va a dati. Alla fine ffmpeg si chiude con calma
+// («q» su stdin, poi chiusura forzata solo dopo 3 secondi): ucciderlo di colpo con DCS in volo ha mandato in errore il
+// driver NVIDIA (nvlddmkm 153) e fermato il PC per tre quarti d'ora (22/11).
 func avviaVideo(ctx context.Context, ffmpeg string, argomenti []string, dati func([]byte)) error {
-	cmd := exec.CommandContext(ctx, ffmpeg, argomenti...)
+	cmd := exec.Command(ffmpeg, argomenti...)
 	nascondiFinestra(cmd)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
@@ -94,6 +100,20 @@ func avviaVideo(ctx context.Context, ffmpeg string, argomenti []string, dati fun
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	finito := make(chan struct{})
+	go func() {
+		select {
+		case <-finito:
+		case <-ctx.Done():
+			in.Write([]byte("q\n"))
+			select {
+			case <-finito:
+			case <-time.After(3 * time.Second):
+				log.Printf("video: ffmpeg non si chiude da solo, lo fermo")
+				cmd.Process.Kill()
+			}
+		}
+	}()
 	go func() {
 		b, _ := io.ReadAll(errp)
 		if s := strings.TrimSpace(string(b)); s != "" {
@@ -103,12 +123,14 @@ func avviaVideo(ctx context.Context, ffmpeg string, argomenti []string, dati fun
 	buf := make([]byte, 64<<10)
 	for {
 		n, err := out.Read(buf)
-		if n > 0 {
+		if n > 0 && ctx.Err() == nil {
 			dati(buf[:n])
 		}
 		if err != nil {
 			break
 		}
 	}
-	return cmd.Wait()
+	err = cmd.Wait()
+	close(finito)
+	return err
 }

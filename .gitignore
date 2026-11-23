@@ -1,4 +1,5 @@
+consegna/
+/dist/
+dist/
 *.exe
 *.h264
-/dist/
-consegna/

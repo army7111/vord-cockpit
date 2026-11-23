@@ -2,6 +2,7 @@
 -- Messo dall'agent in Saved Games\DCS\Scripts\VordCockpit\ e caricato da Export.lua. Senza agent non fa niente.
 --
 --   agent → qui   UDP 127.0.0.1:47111   «dev comando valore»   (GetDevice(dev):performClickableAction)
+--                                       «R dev comando argomento passo min max verso»   (manopole: uno scatto)
 --   qui → agent   UDP 127.0.0.1:47113   «AEREO <nome>»         una volta al secondo
 local vc = {}
 
@@ -35,8 +36,17 @@ local function giro()
 		if not m then
 			break
 		end
+		local rd, rc, ra, rp, rmin, rmax, rv = m:match("^R (%d+) (%d+) (%d+) ([%d%.]+) (%-?[%d%.]+) (%-?[%d%.]+) (%-?%d+)")
 		local dev, cmd, val = m:match("^(%d+) (%d+) (%-?[%d%.]+)")
-		if dev then
+		if rd then
+			-- manopola: uno scatto a sinistra o a destra da dove si trova adesso
+			local d = GetDevice(tonumber(rd))
+			local ora = GetDevice(0):get_argument_value(tonumber(ra)) or 0
+			local nuovo = math.max(tonumber(rmin), math.min(tonumber(rmax), ora + tonumber(rp) * tonumber(rv)))
+			if d then
+				d:performClickableAction(tonumber(rc), nuovo)
+			end
+		elseif dev then
 			local d = GetDevice(tonumber(dev))
 			if d then
 				d:performClickableAction(tonumber(cmd), tonumber(val))

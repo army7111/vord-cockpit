@@ -13,7 +13,9 @@ data class Rett(val x: Float, val y: Float, val w: Float, val h: Float) {
     fun dentro(r: Rett) = Rett(x + r.x * w, y + r.y * h, r.w * w, r.h * h)
 }
 
-data class Tasto(val id: String, val etichetta: String, val r: Rett)
+data class Tasto(val id: String, val etichetta: String, val r: Rett, val forma: String = "tasto", val gruppo: String? = null)
+
+data class Scritta(val testo: String, val r: Rett)
 
 data class Pannello(
     val nome: String,
@@ -23,6 +25,9 @@ data class Pannello(
     val aspetto: Float,        // larghezza / altezza
     val schermoRett: Rett,     // dove sta lo schermo dentro il pannello (frazioni)
     val tasti: List<Tasto>,
+    val scritte: List<Scritta> = emptyList(), // scritte stampate sulla cornice
+    val linee: List<Rett> = emptyList(),      // tacche: da (x, y) a (x + w, y + h)
+    val viti: List<Rett> = emptyList(),       // viti: centro in (x, y)
 )
 
 data class Configurazione(
@@ -48,15 +53,23 @@ data class Configurazione(
                 val ta = p.getJSONArray("tasti")
                 for (k in 0 until ta.length()) {
                     val t = ta.getJSONObject(k)
-                    tt += Tasto(t.getString("id"), t.optString("et", ""), rett(t))
+                    tt += Tasto(t.getString("id"), t.optString("et", ""), rett(t), t.optString("forma", "tasto"),
+                        if (t.has("gruppo")) t.getString("gruppo") else null)
                 }
                 pp += Pannello(
                     p.getString("nome"), p.optString("titolo", p.getString("nome")), p.optString("tipo", "mfd"),
                     if (p.isNull("schermo")) null else p.optString("schermo"), p.optDouble("aspetto", 1.0).toFloat(),
                     rett(p.getJSONObject("schermo_rett")), tt,
+                    lista(p, "scritte") { Scritta(it.getString("testo"), rett(it)) },
+                    lista(p, "linee") { rett(it) }, lista(p, "viti") { rett(it) },
                 )
             }
             return Configurazione(j.optString("aereo"), j.optInt("video_w"), j.optInt("video_h"), sc, pp)
+        }
+
+        private fun <T> lista(p: JSONObject, nome: String, f: (JSONObject) -> T): List<T> {
+            val a = p.optJSONArray(nome) ?: return emptyList()
+            return (0 until a.length()).map { f(a.getJSONObject(it)) }
         }
 
         private fun rett(o: JSONObject) =

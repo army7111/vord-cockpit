@@ -26,7 +26,7 @@ class SchermateTest {
         return Configurazione.da(p)
     }
 
-    private fun disegna(nome: String, w: Int, h: Int, modo: Modo, scheda: Int) {
+    private fun disegna(nome: String, w: Int, h: Int, modo: Modo, scheda: Int, premi: List<Pair<String, String>> = emptyList()) {
         val v = PannelloView(ApplicationProvider.getApplicationContext())
         v.config = config()
         v.modo = modo
@@ -34,9 +34,10 @@ class SchermateTest {
         v.layout(0, 0, w, h)
         if (scheda > 0) {
             // tocco sulla scheda
-            val e = android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 10f + scheda * 230f * v.resources.displayMetrics.density, 10f, 0)
+            val e = android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 10f + scheda * 150f * v.resources.displayMetrics.density, 10f, 0)
             v.onTouchEvent(e)
         }
+        for ((pn, t) in premi) v.premiPerProva(pn, t)
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         c.drawColor(0xFF000000.toInt())
@@ -48,8 +49,8 @@ class SchermateTest {
     @Test
     @Config(sdk = [34], qualifiers = "w1280dp-h800dp-xhdpi")
     fun tablet() {
-        disegna("tab-affiancati-mfd", 2560, 1600, Modo.AFFIANCATI, 0)
-        disegna("tab-affiancati-cdu", 2560, 1600, Modo.AFFIANCATI, 1)
+        disegna("tab-affiancati-mfd", 2560, 1600, Modo.AFFIANCATI, 0, listOf("MFCD_SX" to "OSB3", "MFCD_DX" to "BRT_SU"))
+        disegna("tab-affiancati-cdu", 2560, 1600, Modo.AFFIANCATI, 1, listOf("CDU" to "N"))
     }
 
     @Test

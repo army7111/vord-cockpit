@@ -21,7 +21,7 @@ import (
 	"vord-cockpit/proto"
 )
 
-const versione = "0.2.0"
+const versione = "0.3.0"
 
 func main() {
 	if err := avvia(); err != nil {
@@ -42,6 +42,9 @@ func avvia() error {
 	}
 	log.SetFlags(log.Ltime)
 	log.Printf("Vord Cockpit %s", versione)
+	if aggiornaSeServe() {
+		os.Exit(0) // è partita la versione nuova, nella stessa finestra
+	}
 
 	ffmpeg, err := trovaFfmpeg()
 	if err != nil {

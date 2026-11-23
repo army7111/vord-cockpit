@@ -10,10 +10,16 @@ import (
 // (clickabledata.lua). Premuto = comando con valore 1; lasciato = comando di stop (rocker) o lo stesso comando con 0.
 
 type tastoDCS struct {
-	ID   string `json:"id"`
-	Dev  int    `json:"dev"`
-	Cmd  int    `json:"cmd"`
-	Stop int    `json:"stop"`
+	ID    string  `json:"id"`
+	Forma string  `json:"forma"`
+	Dev   int     `json:"dev"`
+	Cmd   int     `json:"cmd"`
+	Stop  int     `json:"stop"`
+	Arg   int     `json:"arg"` // manopola: argomento del cockpit da leggere
+	Passo float64 `json:"passo"`
+	Min   float64 `json:"min"`
+	Max   float64 `json:"max"`
+	Dir   int     `json:"dir"`
 }
 
 type pannelloDCS struct {
@@ -46,6 +52,13 @@ func comandoDCS(indice map[string]tastoDCS, pannello, tasto string, giu bool) st
 	t, ok := indice[pannello+"/"+tasto]
 	if !ok {
 		return ""
+	}
+	if t.Forma == "manopola" {
+		// «R dev comando argomento passo min max verso»: lo script legge dove sta e la sposta di uno scatto
+		if !giu {
+			return ""
+		}
+		return fmt.Sprintf("R %d %d %d %g %g %g %d\n", t.Dev, t.Cmd, t.Arg, t.Passo, t.Min, t.Max, t.Dir)
 	}
 	switch {
 	case giu:

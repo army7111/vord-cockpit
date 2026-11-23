@@ -20,7 +20,7 @@ import (
 // tablet si collega e si ferma quando se ne va, così senza tablet la scheda video non lavora per niente.
 
 const (
-	codaVideo      = 240 // NAL in attesa verso il tablet; oltre si salta fino al prossimo fotogramma intero
+	codaVideo      = 60 // NAL in attesa verso il tablet (~1 s); oltre si salta fino al prossimo fotogramma intero
 	portaTocchiLua = 47111
 	portaAereoLua  = 47113 // lo script Lua dice qui in che aereo sei seduto
 )
@@ -183,20 +183,40 @@ func (s *server) nuovo(ctx context.Context, c net.Conn) {
 // video: ffmpeg per questo tablet; le NAL vanno nella coda, se è piena si salta fino al prossimo fotogramma intero
 func (s *server) video(cl *cliente, argomenti []string) {
 	var tg proto.TaglioNAL
+	var sps, pps []byte
 	salta := false
-	invia := func(nal []byte) {
-		t := proto.TipoNAL(nal)
-		if salta {
-			if t != 7 { // SPS: inizia un fotogramma intero
-				return
-			}
-			salta = false
-		}
+	metti := func(nal []byte) bool {
 		select {
 		case cl.video <- nal:
+			return true
 		default:
+			return false
+		}
+	}
+	invia := func(nal []byte) {
+		t := proto.TipoNAL(nal)
+		switch t {
+		case 7:
+			sps = nal
+		case 8:
+			pps = nal
+		}
+		if salta {
+			if t != 5 { // si riparte da un fotogramma intero (IDR), con SPS e PPS davanti
+				return
+			}
+			if len(cl.video) > codaVideo/2 {
+				return // la coda non si è ancora svuotata: si aspetta il prossimo
+			}
+			if sps != nil && pps != nil && metti(sps) && metti(pps) {
+				salta = false
+			} else {
+				return
+			}
+		}
+		if !metti(nal) {
 			if !salta {
-				log.Printf("video: il tablet non tiene il passo, salto fino al prossimo fotogramma intero")
+				log.Printf("video: la rete verso il tablet rallenta, salto fino al prossimo fotogramma intero")
 			}
 			salta = true
 		}
@@ -218,7 +238,7 @@ func (s *server) scrittore(cl *cliente) {
 		case <-cl.ctx.Done():
 			return
 		case nal := <-cl.video:
-			cl.conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
+			cl.conn.SetWriteDeadline(time.Now().Add(4 * time.Second))
 			var err error
 			if len(nal) > 0 && nal[0] == 0xff {
 				err = proto.Scrivi(w, proto.TipoJSON, nal[1:])

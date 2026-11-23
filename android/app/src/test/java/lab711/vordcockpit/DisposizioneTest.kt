@@ -41,7 +41,7 @@ class DisposizioneTest {
         assertTrue(oriz.all { it.r.giu <= 1600.5f && it.r.dx <= 2560.5f })
         val vert = Disposizione.posa(s, 0f, 100f, 1600f, 2460f, 10f)
         assertTrue(vert[1].r.y > vert[0].r.giu)        // uno sopra l'altro
-        assertEquals(vert[0].r.w, vert[0].r.h, 0.5f)   // gli MFD restano quadrati
+        assertEquals(vert[0].pannello.aspetto, vert[0].r.w / vert[0].r.h, 0.01f) // le proporzioni della cornice restano
     }
 
     @Test

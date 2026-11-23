@@ -79,6 +79,10 @@ func TestComandi(t *testing.T) {
 		{"CDU", "LSK3L", true, "9 3001 1\n"},
 		{"CDU", "Z", true, "9 3052 1\n"},
 		{"CDU", "NONCE", true, ""},
+		{"MFCD_SX", "MAN_DX", true, "R 2 3036 325 0.1 0 0.2 1\n"},
+		{"MFCD_DX", "MAN_SX", true, "R 3 3036 351 0.1 0 0.2 -1\n"},
+		{"MFCD_SX", "MAN_DX", false, ""},
+		{"MFCD_SX", "SYM_SU", false, "2 3035 0\n"},
 	}
 	for _, c := range casi {
 		if g := comandoDCS(ix, c.p, c.k, c.giu); g != c.atteso {
@@ -94,5 +98,17 @@ func TestRigaExport(t *testing.T) {
 	}
 	if _, c := conRigaExport(n); c {
 		t.Fatal("riga aggiunta due volte")
+	}
+}
+
+func TestVersioniEImpronte(t *testing.T) {
+	if !piuNuova("v0.3.1", "0.3.0") || piuNuova("v0.3.0", "0.3.0") || piuNuova("v0.2.9", "0.3.0") || !piuNuova("v1.0", "0.9.9") ||
+		piuNuova("pippo", "0.1.0") {
+		t.Fatal("confronto versioni sbagliato")
+	}
+	h := strings.Repeat("ab", 32)
+	sums := []byte(h + "  VordCockpit.exe\n" + strings.Repeat("cd", 32) + "  VordCockpit.apk\n")
+	if improntaDi(sums, "VordCockpit.exe") != h || improntaDi(sums, "altro") != "" {
+		t.Fatal("impronta letta male")
 	}
 }
