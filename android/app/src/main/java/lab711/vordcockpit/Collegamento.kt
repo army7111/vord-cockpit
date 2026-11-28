@@ -47,6 +47,7 @@ class Collegamento(
     @Volatile private var attivo = true
     @Volatile private var sock: Socket? = null
     @Volatile private var uscita: OutputStream? = null
+    @Volatile private var motivo = "" // perché è caduto l'ultimo collegamento: si dice all'agent al prossimo saluto
     private val scrittore = Executors.newSingleThreadExecutor()
 
     fun avvia() {
@@ -79,9 +80,10 @@ class Collegamento(
                     val s = Socket()
                     s.tcpNoDelay = true
                     s.connect(InetSocketAddress(ip, abb.porta), 2000)
-                    // il video arriva sempre (60 fotogrammi al secondo): 3 secondi di silenzio = collegamento morto
-                    // (dopo un intoppo del Wi-Fi la chiusura dall'altra parte può non arrivare mai)
-                    s.soTimeout = 3000
+                    // dall'agent arriva sempre qualcosa (video, o il segnale di vita ogni secondo): 6 secondi di silenzio
+                    // = collegamento morto (dopo un intoppo del Wi-Fi la chiusura dall'altra parte può non arrivare mai).
+                    // Con 3 secondi il Wi-Fi lento faceva cadere il collegamento anche quando si sarebbe ripreso.
+                    s.soTimeout = 6000
                     s.keepAlive = true
                     sock = s
                     collegato = true
@@ -89,6 +91,7 @@ class Collegamento(
                     sessione(s)
                 } catch (e: Exception) {
                     Log.i("vord", "collegamento $ip: ${e.message}")
+                    if (collegato) motivo = "${e.javaClass.simpleName}: ${e.message}".take(200)
                 } finally {
                     try { sock?.close() } catch (_: Exception) {}
                     sock = null; uscita = null
@@ -96,7 +99,7 @@ class Collegamento(
                 if (collegato) break
             }
             if (attivo) {
-                if (collegato) stato("Ricollego…")
+                if (collegato) stato(if (motivo.isEmpty()) "Ricollego…" else "Ricollego… ($motivo)")
                 Thread.sleep(if (collegato) 300 else 1000)
             }
         }
@@ -104,7 +107,9 @@ class Collegamento(
 
     private fun sessione(s: Socket) {
         val out = s.getOutputStream()
-        val ciao = JSONObject().put("ciao", 1).put("token", abb.token).put("nome", nomeDispositivo).toString() + "\n"
+        val ciao = JSONObject().put("ciao", 1).put("token", abb.token).put("nome", nomeDispositivo)
+            .put("motivo", motivo).toString() + "\n"
+        motivo = ""
         out.write(ciao.toByteArray()); out.flush()
         uscita = out
         val inp = DataInputStream(BufferedInputStream(s.getInputStream(), 1 shl 18))
@@ -120,6 +125,7 @@ class Collegamento(
                     when (j.optString("tipo")) {
                         "config" -> config(j)
                         "errore" -> stato(j.optString("testo"))
+                        "vita" -> {} // l'agent c'è: basta che sia arrivato (rimette a zero l'attesa)
                     }
                 }
                 2 -> nal(b)

@@ -7,7 +7,7 @@ import (
 )
 
 // Dai tocchi del tablet ai comandi di DCS: il profilo dell'aereo dice per ogni tasto device e comando
-// (clickabledata.lua). Premuto = comando con valore 1; lasciato = comando di stop (rocker) o lo stesso comando con 0.
+// (clickabledata.lua). Premuto = comando con valore 1 (o «val» del profilo, es. -1); lasciato = comando di stop (rocker) o lo stesso comando con 0.
 
 type tastoDCS struct {
 	ID    string  `json:"id"`
@@ -20,6 +20,7 @@ type tastoDCS struct {
 	Min   float64 `json:"min"`
 	Max   float64 `json:"max"`
 	Dir   int     `json:"dir"`
+	Val   float64 `json:"val"` // valore alla pressione (0 = 1; -1 per le metà «giù» di alcuni interruttori)
 }
 
 type pannelloDCS struct {
@@ -54,15 +55,23 @@ func comandoDCS(indice map[string]tastoDCS, pannello, tasto string, giu bool) st
 		return ""
 	}
 	if t.Forma == "manopola" {
-		// «R dev comando argomento passo min max verso»: lo script legge dove sta e la sposta di uno scatto
 		if !giu {
 			return ""
 		}
+		if t.Arg == 0 {
+			// manopola relativa (cursore dell'ABRIS): ogni tocco gira di un passo, niente posizione da leggere
+			return fmt.Sprintf("%d %d %g\n", t.Dev, t.Cmd, t.Passo*float64(t.Dir))
+		}
+		// «R dev comando argomento passo min max verso»: lo script legge dove sta e la sposta di uno scatto
 		return fmt.Sprintf("R %d %d %d %g %g %g %d\n", t.Dev, t.Cmd, t.Arg, t.Passo, t.Min, t.Max, t.Dir)
 	}
 	switch {
 	case giu:
-		return fmt.Sprintf("%d %d 1\n", t.Dev, t.Cmd)
+		v := t.Val
+		if v == 0 {
+			v = 1
+		}
+		return fmt.Sprintf("%d %d %g\n", t.Dev, t.Cmd, v)
 	case t.Stop > 0:
 		return fmt.Sprintf("%d %d 0\n", t.Dev, t.Stop)
 	default:

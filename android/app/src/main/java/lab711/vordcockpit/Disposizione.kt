@@ -17,8 +17,13 @@ data class Posato(val pannello: Pannello, val r: Rett) {
 }
 
 object Disposizione {
-    /** scelta automatica: AFFIANCATI se lo schermo è largo (almeno 600 dp sul lato corto e rapporto ≥ 1,45) */
+    /**
+     * scelta automatica: AFFIANCATI se lo schermo è largo (almeno 600 dp sul lato corto e rapporto ≥ 1,45) e messo
+     * in orizzontale; in verticale un pannello per scheda, così gli schermi alti come l'ABRIS riempiono il tablet
+     * (scelta dell'utente del 23/11)
+     */
     fun automatica(larg: Int, alt: Int, densita: Float): Modo {
+        if (alt > larg) return Modo.SINGOLO
         val corto = min(larg, alt) / densita
         val rapporto = maxOf(larg, alt).toFloat() / min(larg, alt)
         return if (corto >= 600 && rapporto >= 1.45f) Modo.AFFIANCATI else Modo.SINGOLO

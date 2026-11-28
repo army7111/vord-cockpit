@@ -36,3 +36,13 @@ func dcsAperto() bool {
 	out, _ := powershell(`if (Get-Process DCS -ErrorAction SilentlyContinue) { 'si' }`)
 	return strings.Contains(out, "si")
 }
+
+// avvioDCS: quando è partito DCS (zero se non è aperto)
+func avvioDCS() time.Time {
+	out, _ := powershell(`$p = Get-Process DCS -ErrorAction SilentlyContinue | Select-Object -First 1; if ($p) { $p.StartTime.ToString('o') }`)
+	t, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(out))
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}

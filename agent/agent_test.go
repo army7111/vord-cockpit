@@ -41,23 +41,20 @@ func TestProfiliEMonitorSetup(t *testing.T) {
 	if len(s) != 2 || w != 1910 || h != 950 || s[1].X != 960 {
 		t.Fatalf("disposizione %v %d %d", s, w, h)
 	}
-	m := monitorSetup(pp, 2560, 1440)
+	m := monitorSetup(a10, 2560, 1440)
+	if strings.Contains(m, "Shkval") {
+		t.Fatalf("MonitorSetup con gli schermi di un altro aereo:\n%s", m)
+	}
 	if !strings.Contains(m, "LEFT_MFCD = { x = 0, y = 1440, width = 950, height = 950 }") ||
 		!strings.Contains(m, "RIGHT_MFCD = { x = 960, y = 1440") || !strings.Contains(m, "width = 2560, height = 1440") {
 		t.Fatalf("MonitorSetup:\n%s", m)
 	}
 }
 
-func TestArgomentiFfmpeg(t *testing.T) {
-	a := argomentiFfmpeg(codNVENC, 0, 2, 0, 0, 1910, 950, 60)
-	j := strings.Join(a, " ")
-	if !strings.Contains(j, "ddagrab=output_idx=2:framerate=60:video_size=1910x950:offset_x=0:offset_y=0:draw_mouse=0") ||
-		!strings.Contains(j, "h264_nvenc") || !strings.Contains(j, "d3d11va=vord:0") || a[len(a)-1] != "-" {
+func TestArgomentiVideo(t *testing.T) {
+	j := strings.Join(argomentiVideo(0, 2, 0, 0, 1910, 950, 60), " ")
+	if j != "--scheda 0 --uscita 2 --rett 0,0,1910,950 --fps 60 --banda 6000" {
 		t.Fatalf("argomenti: %s", j)
-	}
-	x := strings.Join(argomentiFfmpeg(codX264, 0, 2, 0, 0, 1910, 950, 60), " ")
-	if !strings.Contains(x, "hwdownload,format=bgra,format=yuv420p") || !strings.Contains(x, "libx264") {
-		t.Fatalf("argomenti x264: %s", x)
 	}
 }
 
@@ -91,6 +88,51 @@ func TestComandi(t *testing.T) {
 	}
 }
 
+func TestKa50(t *testing.T) {
+	pp, _ := caricaProfili()
+	for _, n := range []string{"Ka-50", "Ka-50_3"} {
+		ka := pp[n]
+		if ka == nil {
+			t.Fatalf("manca %s", n)
+		}
+		s, w, h := ka.disposizione()
+		if len(s) != 2 || s[0].Nome != "Shkval" || s[1].Nome != "ABRIS" || w != 1724 || h != 952 {
+			t.Fatalf("%s: disposizione %v %d %d", n, s, w, h)
+		}
+		ix, err := indiceComandi(ka.Pannelli)
+		if err != nil {
+			t.Fatal(err)
+		}
+		casi := []struct {
+			p, k   string
+			giu    bool
+			atteso string
+		}{
+			{"ABRIS", "FSK3", true, "9 3003 1\n"},
+			{"ABRIS", "CURS_DX", true, "9 3006 0.04\n"},
+			{"ABRIS", "CURS_SX", true, "9 3006 -0.04\n"},
+			{"ABRIS", "CURS_SX", false, ""},
+			{"ABRIS", "CURS_PREMI", true, "9 3007 1\n"},
+			{"ABRIS", "CURS_PREMI", false, "9 3007 0\n"},
+			{"ABRIS", "LUCE_DX", true, "R 9 3008 517 0.05 0 1 1\n"},
+			{"SHKVAL", "CONTR_SX", true, "R 8 3003 407 0.05 0 1 -1\n"},
+			{"PVI", "0", true, "20 3001 1\n"},
+			{"PVI", "BRG_RA", true, "20 3025 1\n"},
+			{"PVI", "MODO_DX", true, "R 20 3026 324 0.1 0 0.6 1\n"},
+		}
+		for _, c := range casi {
+			if g := comandoDCS(ix, c.p, c.k, c.giu); g != c.atteso {
+				t.Errorf("%s %s/%s %v: %q, atteso %q", n, c.p, c.k, c.giu, g, c.atteso)
+			}
+		}
+	}
+	m := monitorSetup(pp["Ka-50_3"], 2560, 1440)
+	if !strings.Contains(m, "Shkval = { x = 0, y = 1440, width = 1000, height = 750 }") ||
+		!strings.Contains(m, "ABRIS = { x = 1010, y = 1440, width = 714, height = 952 }") {
+		t.Fatalf("MonitorSetup:\n%s", m)
+	}
+}
+
 func TestRigaExport(t *testing.T) {
 	n, cambiato := conRigaExport("local a=1")
 	if !cambiato || !strings.HasSuffix(n, rigaExport+"\n") || !strings.HasPrefix(n, "local a=1\n") {
@@ -110,5 +152,65 @@ func TestVersioniEImpronte(t *testing.T) {
 	sums := []byte(h + "  VordCockpit.exe\n" + strings.Repeat("cd", 32) + "  VordCockpit.apk\n")
 	if improntaDi(sums, "VordCockpit.exe") != h || improntaDi(sums, "altro") != "" {
 		t.Fatal("impronta letta male")
+	}
+}
+
+func TestCH47F(t *testing.T) {
+	pp, _ := caricaProfili()
+	for _, n := range []string{"CH-47Fbl1"} {
+		ch := pp[n]
+		if ch == nil {
+			t.Fatalf("manca %s", n)
+		}
+		s, w, h := ch.disposizione()
+		if len(s) != 4 || s[0].Nome != "CENTER_MFCD" || s[3].Nome != "RIGHT_CDU" || w > 1910 || h != 622 {
+			t.Fatalf("%s: disposizione %v %d %d", n, s, w, h)
+		}
+		ix, err := indiceComandi(ch.Pannelli)
+		if err != nil {
+			t.Fatal(err)
+		}
+		casi := []struct {
+			p, k   string
+			giu    bool
+			atteso string
+		}{
+			{"MFD_EST", "T1", true, "9 3001 1\n"},
+			{"MFD_EST", "R9", true, "9 3016 1\n"},
+			{"MFD_EST", "B7", true, "9 3023 1\n"},
+			{"MFD_INT", "L1", true, "8 3024 1\n"},
+			{"MFD_CENTRO", "L9", false, "7 3032 0\n"},
+			{"MFD_EST", "BK LT_SU", true, "9 3040 1\n"},
+			{"MFD_EST", "BK LT_SU", false, "9 3042 0\n"},
+			{"MFD_INT", "PWR_DX", true, "R 8 3033 902 0.5 0 1 1\n"},
+			{"CDU", "A", true, "3 3023 1\n"},
+			{"CDU", "Z", true, "3 3048 1\n"},
+			{"CDU", "0", true, "3 3010 1\n"},
+			{"CDU", "9", true, "3 3019 1\n"},
+			{"CDU", "LSK_R6", true, "3 3061 1\n"},
+			{"CDU", "STAT", true, "3 3082 1\n"},
+			{"CDU", "INT_DX", true, "3 3001 0.1\n"},
+			{"CDU", "EST_SX", true, "3 3002 -0.1\n"},
+			{"CDU", "INT_PREMI", true, "3 3003 1\n"},
+		}
+		for _, c := range casi {
+			if g := comandoDCS(ix, c.p, c.k, c.giu); g != c.atteso {
+				t.Errorf("%s %s/%s %v: %q, atteso %q", n, c.p, c.k, c.giu, g, c.atteso)
+			}
+		}
+		m := monitorSetup(ch, 2560, 1440)
+		if strings.Contains(m, "LEFT_MFCD") || strings.Contains(m, "RIGHT_MFCD =") || !strings.Contains(m, "MFCD_PILOT_OUT = {") {
+			t.Fatalf("MonitorSetup:\n%s", m)
+		}
+	}
+}
+
+func TestValorePremuto(t *testing.T) {
+	ix, _ := indiceComandi([]byte(`[{"nome":"P","tasti":[{"id":"DN","forma":"tasto","dev":17,"cmd":3032,"val":-1}]}]`))
+	if g := comandoDCS(ix, "P", "DN", true); g != "17 3032 -1\n" {
+		t.Fatalf("premuto: %q", g)
+	}
+	if g := comandoDCS(ix, "P", "DN", false); g != "17 3032 0\n" {
+		t.Fatalf("lasciato: %q", g)
 	}
 }

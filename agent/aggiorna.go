@@ -20,7 +20,8 @@ import (
 
 // Aggiornamento automatico (scelte dell'utente del 23/11): all'avvio l'agent guarda l'ultima Release di GitHub; se
 // è più nuova scarica VordCockpit.exe, ne controlla l'impronta (SHA256SUMS della stessa Release), si sostituisce e si
-// riavvia da solo, senza domande. ffmpeg e il driver del monitor virtuale non passano di qui (installer).
+// riavvia da solo, senza domande. vord-video.exe è dentro l'agent e arriva con lui; il driver del monitor virtuale
+// non passa di qui (installer).
 
 const (
 	repoGitHub    = "army7111/vord-cockpit"

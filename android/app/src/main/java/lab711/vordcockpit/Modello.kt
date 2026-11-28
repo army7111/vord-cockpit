@@ -13,7 +13,9 @@ data class Rett(val x: Float, val y: Float, val w: Float, val h: Float) {
     fun dentro(r: Rett) = Rett(x + r.x * w, y + r.y * h, r.w * w, r.h * h)
 }
 
-data class Tasto(val id: String, val etichetta: String, val r: Rett, val forma: String = "tasto", val gruppo: String? = null)
+// pomo: per le manopole coi riquadri ◀ ▶, dove si disegna il pomello (il tasto «r» è il riquadro da toccare)
+data class Tasto(val id: String, val etichetta: String, val r: Rett, val forma: String = "tasto", val gruppo: String? = null,
+                 val pomo: Rett? = null)
 
 data class Scritta(val testo: String, val r: Rett)
 
@@ -54,7 +56,8 @@ data class Configurazione(
                 for (k in 0 until ta.length()) {
                     val t = ta.getJSONObject(k)
                     tt += Tasto(t.getString("id"), t.optString("et", ""), rett(t), t.optString("forma", "tasto"),
-                        if (t.has("gruppo")) t.getString("gruppo") else null)
+                        if (t.has("gruppo")) t.getString("gruppo") else null,
+                        t.optJSONObject("pomo")?.let { rett(it) })
                 }
                 pp += Pannello(
                     p.getString("nome"), p.optString("titolo", p.getString("nome")), p.optString("tipo", "mfd"),

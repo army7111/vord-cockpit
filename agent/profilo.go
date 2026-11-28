@@ -4,7 +4,6 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
-	"sort"
 	"strings"
 
 	"vord-cockpit/proto"
@@ -66,33 +65,21 @@ func (p *profilo) disposizione() (schermi []proto.Schermo, w, h int) {
 }
 
 // monitorSetup: il file Lua per Saved Games\DCS\Config\MonitorSetup. La vista principale resta sul monitor
-// principale (principW x principH); sotto, a y = principH, il monitor virtuale con gli schermi di tutti i profili
-// (i nomi dei viewport cambiano da aereo ad aereo, quindi possono stare negli stessi pixel: DCS usa quelli
-// dell'aereo in cui sei seduto).
-func monitorSetup(profili map[string]*profilo, principW, principH int) string {
+// principale (principW x principH); sotto, a y = principH, il monitor virtuale con gli schermi di UN aereo solo:
+// alcuni aerei cercano per primi i nomi di altri (il CH-47F prova LEFT_MFCD / RIGHT_MFCD come l'A-10C, e ci mette
+// due MFD per nome), quindi si scrive solo l'aereo volato per ultimo e, se cambia, DCS va riavviato.
+func monitorSetup(p *profilo, principW, principH int) string {
 	var sb strings.Builder
-	sb.WriteString("-- Scritto da Vord Cockpit: non modificare a mano (si riscrive a ogni avvio dell'agent)\n")
+	sb.WriteString("-- Scritto da Vord Cockpit: non modificare a mano (si riscrive a ogni avvio dell'agent e quando cambi aereo)\n")
 	sb.WriteString("_ = function(p) return p end\n")
 	sb.WriteString("name = _('VordCockpit')\n")
-	sb.WriteString("Description = 'Vord Cockpit: vista principale sul monitor principale, schermi degli aerei sul monitor virtuale'\n")
+	sb.WriteString("Description = 'Vord Cockpit: vista principale sul monitor principale, schermi dell aereo sul monitor virtuale'\n")
 	fmt.Fprintf(&sb, "Viewports = { Center = { x = 0, y = 0, width = %d, height = %d, viewDx = 0, viewDy = 0, aspect = %d / %d } }\n",
 		principW, principH, principW, principH)
-	visti := map[string]bool{}
-	nomi := make([]string, 0, len(profili))
-	for n := range profili {
-		nomi = append(nomi, n)
-	}
-	sort.Strings(nomi)
-	for _, n := range nomi {
-		schermi, _, _ := profili[n].disposizione()
-		fmt.Fprintf(&sb, "-- %s\n", profili[n].Titolo)
-		for _, s := range schermi {
-			if visti[s.Nome] {
-				continue
-			}
-			visti[s.Nome] = true
-			fmt.Fprintf(&sb, "%s = { x = %d, y = %d, width = %d, height = %d }\n", s.Nome, s.X, principH+s.Y, s.W, s.H)
-		}
+	schermi, _, _ := p.disposizione()
+	fmt.Fprintf(&sb, "-- %s\n", p.Titolo)
+	for _, s := range schermi {
+		fmt.Fprintf(&sb, "%s = { x = %d, y = %d, width = %d, height = %d }\n", s.Nome, s.X, principH+s.Y, s.W, s.H)
 	}
 	sb.WriteString("UIMainView = Viewports.Center\nGU_MAIN_VIEWPORT = Viewports.Center\n")
 	return sb.String()

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rilascio di Vord Cockpit su GitHub (army7111/vord-cockpit): un commit pubblico a nome Army7111 e una Release con
-# VordCockpit.exe, VordCockpit.apk e SHA256SUMS. Da quella Release si aggiornano da soli agent e app.
+# VordCockpitSetup.exe (installer), VordCockpit.exe, VordCockpit.apk e SHA256SUMS. Da quella Release si aggiornano da soli agent e app.
 # Uso: tools/rilascia.sh note.md      (note.md = testo della Release)
 # Solo quando si chiude un passo provato (scelta dell'utente: commit pubblici «con criterio»).
 set -euo pipefail
@@ -23,10 +23,11 @@ if api "https://api.github.com/repos/$REPO/releases/tags/v$v" >/dev/null 2>&1; t
 echo "== prove e compilazione v$v"
 go test ./... >/dev/null
 D=dist/v$v; rm -rf "$D"; mkdir -p "$D"
-GOOS=windows GOARCH=amd64 go build -trimpath -o "$D/VordCockpit.exe" ./agent
+tools/compila-agent.sh "$D/VordCockpit.exe"
+tools/installer.sh "$D/VordCockpit.exe" "$D/VordCockpitSetup.exe"
 android/build.sh >/dev/null
 cp "android/dist/VordCockpit-$v.apk" "$D/VordCockpit.apk"
-(cd "$D" && sha256sum VordCockpit.exe VordCockpit.apk > SHA256SUMS && cat SHA256SUMS)
+(cd "$D" && sha256sum VordCockpitSetup.exe VordCockpit.exe VordCockpit.apk > SHA256SUMS && cat SHA256SUMS)
 
 echo "== codice su GitHub"
 ( cd "$PUB" && git pull -q --ff-only origin main && git ls-files -z | xargs -0 rm -f )
@@ -38,7 +39,7 @@ echo "== Release v$v"
 body=$(python3 -c 'import json,sys; print(json.dumps({"tag_name": "v"+sys.argv[1], "target_commitish": sys.argv[2], "name": "Vord Cockpit "+sys.argv[1], "body": open(sys.argv[3]).read()}))' "$v" "$commit" "$NOTE")
 rel=$(api -X POST "https://api.github.com/repos/$REPO/releases" -d "$body")
 id=$(echo "$rel" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
-for f in VordCockpit.exe VordCockpit.apk SHA256SUMS; do
+for f in VordCockpitSetup.exe VordCockpit.exe VordCockpit.apk SHA256SUMS; do
   api -X POST -H "Content-Type: application/octet-stream" --data-binary @"$D/$f" \
     "https://uploads.github.com/repos/$REPO/releases/$id/assets?name=$f" >/dev/null
   echo "  caricato $f"

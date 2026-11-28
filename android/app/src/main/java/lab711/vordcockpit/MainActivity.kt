@@ -149,6 +149,13 @@ class MainActivity : ComponentActivity() {
         col.avvia()
     }
 
+    // l'attività non rinasce quando il tablet ruota (configChanges): la disposizione automatica si rifà qui
+    override fun onConfigurationChanged(nuova: android.content.res.Configuration) {
+        super.onConfigurationChanged(nuova)
+        val m = modoScelto()
+        pannelli?.let { if (it.modo != m) it.modo = m }
+    }
+
     /** disposizione: quella scelta a mano per questo dispositivo, o la automatica secondo lo schermo */
     private fun modoScelto(): Modo {
         pref.getString("modo", null)?.let { return Modo.valueOf(it) }

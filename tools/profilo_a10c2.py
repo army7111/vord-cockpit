@@ -42,11 +42,14 @@ def mfcd(nome, schermo, dev, titolo):
     # SYM orizzontale in basso a destra: «−» a sinistra, «+» a destra
     k("SYM_GIU", "−", 678, 795, 719, 837, "rocker", 3034, gruppo="SYM", stop=3035)
     k("SYM_SU", "+", 719, 795, 760, 837, "rocker", 3033, gruppo="SYM", stop=3035)
-    # manopola DAY/NT/OFF nell'angolo in basso a sinistra (OFF = 0, NT = 0,1, DAY = 0,2: a destra si accende)
-    for i, x0, x1, d in [("MAN_SX", 68, 96, -1), ("MAN_DX", 96, 124, 1)]:
-        k(i, "", x0, 815, x1, 875, "manopola", 3036, gruppo="DNO", arg={"MFCD_SX": 325, "MFCD_DX": 351}[nome],
-          passo=0.1, min=0.0, max=0.2, dir=d)
-    scritte = [dict(testo="DAY\nNT\nOFF", **norm(MB, 130, 800, 170, 860))]
+    # manopola DAY/NT/OFF nell'angolo in basso a sinistra (OFF = 0, NT = 0,1, DAY = 0,2: a destra si accende).
+    # Si gira coi due riquadri ◀ ▶ accanto (23/11: toccare le metà del pomello era difficile); «pomo» = dove si
+    # disegna il pomello
+    pomo = norm(MB, 68, 815, 124, 875)
+    for i, et, x0, d in [("MAN_SX", "◀", 132, -1), ("MAN_DX", "▶", 182, 1)]:
+        k(i, et, x0, 822, x0 + 46, 868, "manopola", 3036, gruppo="DNO", arg={"MFCD_SX": 325, "MFCD_DX": 351}[nome],
+          passo=0.1, min=0.0, max=0.2, dir=d, pomo=pomo)
+    scritte = [dict(testo="OFF  NT  DAY", **norm(MB, 132, 874, 228, 892))]
     linee = []
     for c in centri:                                    # tacche bianche dagli OSB verso lo schermo
         linee += [norm(MB, c, 191, c, 210), norm(MB, c, 778, c, 795)]

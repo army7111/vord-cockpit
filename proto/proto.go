@@ -4,7 +4,7 @@
 // letto dal QR). Poi:
 //
 //	agent → tablet: messaggi «tipo (1 byte) + lunghezza (4 byte, big endian) + dati»
-//	    TipoJSON   un oggetto JSON (Config all'inizio e a ogni cambio, Errore)
+//	    TipoJSON   un oggetto JSON (Config all'inizio e a ogni cambio, Errore, Vita)
 //	    TipoVideo  un'unità NAL H.264 con il suo codice d'inizio (00 00 00 01), così l'app la passa com'è al decoder
 //	tablet → agent: righe JSON Tocco (pulsante premuto o lasciato)
 //
@@ -36,6 +36,8 @@ type Ciao struct {
 	Nome  string `json:"nome"`  // nome del tablet, per il registro
 	Larg  int    `json:"larg"`  // pixel del tablet, per scegliere la risoluzione (0 = non detto)
 	Alt   int    `json:"alt"`
+	// perché era caduto il collegamento precedente, visto dal tablet (per il registro dell'agent)
+	Motivo string `json:"motivo,omitempty"`
 }
 
 // Schermo: dove sta uno schermo dell'aereo dentro il video
@@ -63,6 +65,11 @@ type Config struct {
 type Errore struct {
 	Tipo  string `json:"tipo"` // "errore"
 	Testo string `json:"testo"`
+}
+
+// Vita: l'agent c'è anche se il video tace (mandato dopo un secondo senza niente da scrivere; l'app aspetta 6 s)
+type Vita struct {
+	Tipo string `json:"tipo"` // "vita"
 }
 
 // Tocco: un pulsante premuto (Giu true) o lasciato (Giu false)

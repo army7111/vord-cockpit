@@ -194,6 +194,7 @@ class PannelloView(context: Context) : View(context) {
                     val meta = p.pannello.tasti.filter { it.gruppo == g }
                     if (t.forma == "rocker") disegnaRocker(cv, p, g, meta, u) else disegnaManopola(cv, p, meta, u)
                 }
+                "pomo" -> {} // si preme il pomello della manopola: lo disegna la manopola del suo gruppo
                 else -> disegnaTasto(cv, p, t, u)
             }
         }
@@ -298,9 +299,14 @@ class PannelloView(context: Context) : View(context) {
         }
     }
 
-    /** manopola zigrinata: si gira toccando la metà sinistra o destra (lo script sa dove si trova) */
+    /**
+     * manopola zigrinata. Coi riquadri (profili dal 23/11): il pomello sta in «pomo» e si gira toccando i due riquadri
+     * discreti ◀ ▶ accanto; senza (profili vecchi): si gira toccando la metà sinistra o destra del pomello.
+     */
     private fun disegnaManopola(cv: Canvas, p: Posato, meta: List<Tasto>, u: Float) {
-        val qq = meta.map { p.tasto(it) }
+        val pomo = meta.firstNotNullOfOrNull { it.pomo }
+        val qq = if (pomo != null) listOf(p.r.dentro(pomo)) else meta.map { p.tasto(it) }
+        if (pomo != null) for (t in meta) if (t.forma == "manopola") disegnaRiquadro(cv, p.tasto(t), t.etichetta, premuto(p, t), u)
         val x0 = qq.minOf { it.x }; val x1 = qq.maxOf { it.dx }; val y0 = qq.minOf { it.y }; val y1 = qq.maxOf { it.giu }
         val cx = (x0 + x1) / 2; val cy = (y0 + y1) / 2
         val rr = min(x1 - x0, y1 - y0) / 2 * 0.95f
@@ -323,6 +329,22 @@ class PannelloView(context: Context) : View(context) {
         pLinea.strokeWidth = max(1.5f, rr * 0.12f)
         pLinea.color = if (giu) verdeAcceso else stampato
         cv.drawLine(cx, cy - rr * 0.15f, cx, cy - rr * 0.75f, pLinea)
+    }
+
+    /** riquadro discreto per girare una manopola: bordo sottile, fondo appena più scuro, freccia piccola */
+    private fun disegnaRiquadro(cv: Canvas, q: Rett, freccia: String, giu: Boolean, u: Float) {
+        val rr = min(q.w, q.h) * 0.18f
+        val f = RectF(q.x, q.y, q.dx, q.giu)
+        pPieno.shader = null
+        pPieno.color = if (giu) 0x5528A060 else 0x38000000
+        cv.drawRoundRect(f, rr, rr, pPieno)
+        pLinea.strokeWidth = max(1f, u * 0.003f)
+        pLinea.color = if (giu) verdeAcceso else (stampato and 0x00FFFFFF) or 0x70000000
+        cv.drawRoundRect(f, rr, rr, pLinea)
+        pTesto.clearShadowLayer()
+        pTesto.color = if (giu) verdeAcceso else (stampato and 0x00FFFFFF) or 0xB0000000.toInt()
+        pTesto.textSize = min(q.w, q.h) * 0.42f
+        cv.drawText(freccia, q.x + q.w / 2, q.y + q.h / 2 + pTesto.textSize * 0.36f, pTesto)
     }
 
     @SuppressLint("ClickableViewAccessibility")

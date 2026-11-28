@@ -21,7 +21,7 @@ import (
 	"vord-cockpit/proto"
 )
 
-const versione = "0.3.0"
+const versione = "0.7.0"
 
 func main() {
 	if err := avvia(); err != nil {
@@ -39,6 +39,7 @@ func avvia() error {
 	}
 	if f, err := os.OpenFile(filepath.Join(cartellaAgent(), "agent.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
 		log.SetOutput(io.MultiWriter(os.Stdout, f))
+		logStatistiche = log.New(f, "", log.Ltime)
 	}
 	log.SetFlags(log.Ltime)
 	log.Printf("Vord Cockpit %s", versione)
@@ -46,7 +47,7 @@ func avvia() error {
 		os.Exit(0) // è partita la versione nuova, nella stessa finestra
 	}
 
-	ffmpeg, err := trovaFfmpeg()
+	video, err := estraiVideo()
 	if err != nil {
 		return err
 	}
@@ -71,22 +72,31 @@ func avvia() error {
 	suChiusura(fine)
 	defer fine()
 
-	if err := preparaDCS(conf, profili, principW, principH); err != nil {
+	// si parte dall'aereo volato per ultimo (gli schermi in DCS sono solo i suoi), altrimenti dall'A-10C
+	partenza := profili[conf.Aereo]
+	if partenza == nil {
+		partenza = profili["A-10C_2"]
+	}
+	dirDCS, err := preparaDCS(conf, profili, partenza, principW, principH)
+	if err != nil {
 		return err
 	}
 	if dcsAperto() {
 		log.Printf("ATTENZIONE: DCS è già aperto. Chiudilo e riaprilo, così usa gli schermi di Vord Cockpit.")
 	}
 
-	cod, err := sceltaCodificatore(ffmpeg, adattatore, uscita)
+	cod, err := provaVideo(video, adattatore, uscita)
 	if err != nil {
 		return err
 	}
-	log.Printf("video: codificatore %s", nomiCodificatori[cod])
+	log.Printf("video: codificatore %s", cod)
 
 	qr, testo, err := qrAbbinamento(conf)
 	if err != nil {
 		return err
+	}
+	if app, err := qrConsole(linkApp); err == nil {
+		fmt.Printf("\nNon hai ancora l'app sul tablet? Inquadra questo QR con la fotocamera e installala:\n\n%s", app)
 	}
 	fmt.Println()
 	fmt.Print(qr)
@@ -94,14 +104,14 @@ func avvia() error {
 		strings.Join(indirizziLocali(), ", "), proto.Porta)
 	os.WriteFile(filepath.Join(cartellaAgent(), "abbinamento.json"), []byte(testo), 0o600)
 
-	s := &server{conf: conf, ffmpeg: ffmpeg, profili: profili}
-	s.scegliAereo(profili["A-10C_2"]) // finché lo script Lua non dice in che aereo sei
+	s := &server{conf: conf, vordVideo: video, profili: profili, dirDCS: dirDCS, principW: principW, principH: principH, schermiDCS: partenza}
+	s.scegliAereo(partenza) // finché lo script Lua non dice in che aereo sei
 	s.cfgVideo = func() (proto.Config, []string, error) {
 		aereo := s.aereoAttuale()
 		schermi, w, h := aereo.disposizione()
-		const fps = 60
+		fps := gradini[0].fps // si parte dal gradino più alto; la qualità adattiva cambia poi solo vord-video
 		return proto.Config{Tipo: "config", Aereo: aereo.Aereo, VideoW: w, VideoH: h, FPS: fps, Schermi: schermi, Pannelli: aereo.Pannelli},
-			argomentiFfmpeg(cod, adattatore, uscita, 0, 0, w, h, fps), nil
+			argomentiVideo(adattatore, uscita, 0, 0, w, h, fps), nil
 	}
 
 	ctx, ferma := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -110,42 +120,27 @@ func avvia() error {
 	return s.ascolta(ctx)
 }
 
-// trovaFfmpeg: ffmpeg.exe accanto all'agent (o in ffmpeg\bin), altrimenti quello nel PATH
-func trovaFfmpeg() (string, error) {
-	exe, _ := os.Executable()
-	dir := filepath.Dir(exe)
-	for _, p := range []string{filepath.Join(dir, "ffmpeg.exe"), filepath.Join(dir, "ffmpeg", "bin", "ffmpeg.exe")} {
-		if _, err := os.Stat(p); err == nil {
-			return p, nil
-		}
-	}
-	return "", fmt.Errorf("ffmpeg.exe non trovato accanto all'agent (%s)", dir)
-}
-
 // preparaDCS: MonitorSetup scritto e scelto nelle opzioni video (le opzioni vecchie restano in config.json)
-func preparaDCS(conf *configurazione, profili map[string]*profilo, principW, principH int) error {
+// (la finestra è alta abbastanza per l'aereo più alto, così cambiando aereo cambia solo il MonitorSetup)
+func preparaDCS(conf *configurazione, profili map[string]*profilo, aereo *profilo, principW, principH int) (string, error) {
 	dir, err := cartellaDCS()
 	if err != nil {
-		return err
+		return "", err
 	}
-	ms := filepath.Join(dir, "Config", "MonitorSetup")
-	if err := os.MkdirAll(ms, 0o755); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(ms, "VordCockpit.lua"), []byte(monitorSetup(profili, principW, principH)), 0o644); err != nil {
-		return err
+	if err := scriviMonitorSetup(dir, aereo, principW, principH); err != nil {
+		return "", err
 	}
 	if err := installaLua(dir); err != nil {
-		return err
+		return "", err
 	}
 	fo := filepath.Join(dir, "Config", "options.lua")
 	b, err := os.ReadFile(fo)
 	if err != nil {
-		return err
+		return "", err
 	}
 	prima, err := leggiOpzioni(string(b))
 	if err != nil {
-		return err
+		return "", err
 	}
 	altV := 0
 	for _, p := range profili {
@@ -160,17 +155,26 @@ func preparaDCS(conf *configurazione, profili map[string]*profilo, principW, pri
 	}
 	t, err := scriviOpzioni(string(b), nuove)
 	if err != nil {
-		return err
+		return "", err
 	}
 	conf.OpzioniPrima, conf.FileOpzioni = prima, fo
 	if err := conf.salva(); err != nil {
-		return err
+		return "", err
 	}
 	if err := scriviSicuro(fo, []byte(t)); err != nil {
-		return err
+		return "", err
 	}
 	log.Printf("DCS: %s, schermi di Vord Cockpit scelti (finestra %dx%d)", dir, principW, principH+altV)
-	return nil
+	return dir, nil
+}
+
+// scriviMonitorSetup: Saved Games\DCS\Config\MonitorSetup\VordCockpit.lua con gli schermi di un aereo
+func scriviMonitorSetup(dir string, aereo *profilo, principW, principH int) error {
+	ms := filepath.Join(dir, "Config", "MonitorSetup")
+	if err := os.MkdirAll(ms, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(ms, "VordCockpit.lua"), []byte(monitorSetup(aereo, principW, principH)), 0o644)
 }
 
 // ripristinaOpzioni: rimette in options.lua i valori di prima, se l'agent li aveva cambiati

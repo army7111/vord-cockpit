@@ -2,7 +2,7 @@ package proto
 
 import "bytes"
 
-// TaglioNAL: divide un flusso H.264 «annex B» (quello che esce da ffmpeg -f h264) in unità NAL, ognuna col suo
+// TaglioNAL: divide un flusso H.264 «annex B» (quello che esce da vord-video) in unità NAL, ognuna col suo
 // codice d'inizio di 4 byte. Si danno pezzi qualunque con Aggiungi; le unità complete escono man mano.
 type TaglioNAL struct {
 	buf []byte

@@ -22,6 +22,8 @@ type configurazione struct {
 	// opzioni video di DCS com'erano prima dell'agent (vuoto = l'agent non le ha toccate)
 	OpzioniPrima map[string]string `json:"opzioni_prima,omitempty"`
 	FileOpzioni  string            `json:"file_opzioni,omitempty"`
+	// l'ultimo aereo volato: il MonitorSetup di DCS ha solo i suoi schermi
+	Aereo string `json:"aereo,omitempty"`
 
 	percorso string
 }
@@ -90,9 +92,18 @@ func indirizziLocali() []string {
 // qrAbbinamento: il QR da inquadrare col tablet, disegnato nella console con i mezzi blocchi
 func qrAbbinamento(c *configurazione) (string, string, error) {
 	b, _ := json.Marshal(proto.Abbinamento{Vord: 1, ID: c.ID, Nome: nomePC(), IP: indirizziLocali(), Porta: proto.Porta, Token: c.Token})
-	q, err := qrcode.New(string(b), qrcode.Low)
+	q, err := qrConsole(string(b))
+	return q, string(b), err
+}
+
+// linkApp: l'APK dell'ultima Release, da aprire col tablet che non ha ancora l'app
+const linkApp = "https://github.com/" + repoGitHub + "/releases/latest/download/VordCockpit.apk"
+
+// qrConsole: un testo come QR per la console (sfondo scuro), due righe di moduli per riga di testo
+func qrConsole(testo string) (string, error) {
+	q, err := qrcode.New(testo, qrcode.Low)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	q.DisableBorder = false
 	m := q.Bitmap()
@@ -115,5 +126,5 @@ func qrAbbinamento(c *configurazione) (string, string, error) {
 		}
 		sb.WriteRune('\n')
 	}
-	return sb.String(), string(b), nil
+	return sb.String(), nil
 }

@@ -3,3 +3,6 @@ consegna/
 dist/
 *.exe
 *.h264
+
+# Rust (vord-video)
+video/target/
